@@ -144,13 +144,19 @@
     </div>
 
     <!-- SECCIÓN 1: CICLO MENSTRUAL -->
-    <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/70 mb-4">
+    <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/70 mb-4 space-y-3">
       <div class="flex items-center justify-between">
         <span class="text-sm font-medium text-pink-400">🩸 ¿Día de sangrado menstrual?</span>
         <input type="checkbox" id="periodCheck" onchange="togglePeriodOptions()" class="w-5 h-5 accent-pink-500 rounded cursor-pointer">
       </div>
 
-      <div id="flowSection" class="mt-3 hidden">
+      <!-- NUEVO BOTÓN / CHECKBOX EXCLUSIVO PARA FIN DE CICLO -->
+      <div id="endPeriodWrapper" class="flex items-center justify-between pt-2 border-t border-slate-800 hidden">
+        <span class="text-xs font-medium text-purple-300">🏁 Fin de ciclo (Último día)</span>
+        <input type="checkbox" id="endPeriodCheck" class="w-4 h-4 accent-purple-500 rounded cursor-pointer">
+      </div>
+
+      <div id="flowSection" class="mt-2 hidden">
         <p class="text-xs text-slate-400 mb-1.5">Intensidad del flujo:</p>
         <div class="grid grid-cols-3 gap-2" id="flowBtns">
           <button type="button" onclick="setFlow('Leve')" class="flow-btn text-xs py-1 rounded-lg border border-slate-700 bg-slate-800">💧 Leve</button>
@@ -159,7 +165,7 @@
         </div>
       </div>
 
-      <div class="mt-3">
+      <div class="mt-2">
         <p class="text-xs text-slate-400 mb-1.5">Síntomas / Estado físico:</p>
         <div id="symptomsContainer" class="flex flex-wrap gap-1.5"></div>
       </div>
@@ -414,8 +420,12 @@
   function togglePeriodOptions() {
     const checked = document.getElementById('periodCheck').checked;
     document.getElementById('flowSection').classList.toggle('hidden', !checked);
+    document.getElementById('endPeriodWrapper').classList.toggle('hidden', !checked);
     if (checked && !tempFlow) setFlow('Medio');
-    if (!checked) setFlow('');
+    if (!checked) {
+      setFlow('');
+      document.getElementById('endPeriodCheck').checked = false;
+    }
   }
 
   function setFlow(level) {
@@ -634,6 +644,7 @@
 
     document.getElementById('selectedDateLabel').textContent = new Date(year, month, day).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     document.getElementById('periodCheck').checked = !!data.period;
+    document.getElementById('endPeriodCheck').checked = false;
     document.getElementById('sexCount').textContent = tempCount;
     document.getElementById('initiatorSelect').value = data.initiator || '';
     document.getElementById('durationSelect').value = data.duration || '';
@@ -658,6 +669,7 @@
   function saveDay() {
     if (!selectedDateKey) return;
     const period = document.getElementById('periodCheck').checked;
+    const isEndPeriod = document.getElementById('endPeriodCheck').checked;
     const notes = document.getElementById('dayNotes').value.trim();
     const tags = Array.from(tempTags);
     const symptoms = Array.from(tempSymptoms);
@@ -686,19 +698,17 @@
         notes
       };
 
-      // AUTOMATIZACIÓN INTELIGENTE DE RANGO DE PERÍODO:
-      // Si el usuario marca un día como período, busca hacia atrás (hasta 10 días) el último día de período anterior.
-      // Si encuentra uno, rellena automáticamente todos los días intermedios con period = true.
-      if (period) {
+      // Si el usuario marcó explícitamente "Fin de ciclo", rellenamos automáticamente desde el inicio más cercano hacia atrás
+      if (period && isEndPeriod) {
         const currDate = new Date(selectedDateKey + "T12:00:00");
-        for (let i = 1; i <= 10; i++) {
+        for (let i = 1; i <= 12; i++) {
           const prevDate = new Date(currDate);
           prevDate.setDate(prevDate.getDate() - i);
           const prevKey = formatKey(prevDate.getFullYear(), prevDate.getMonth(), prevDate.getDate());
           if (appData[prevKey] && appData[prevKey].period) {
             let fillDate = new Date(prevDate);
             fillDate.setDate(fillDate.getDate() + 1);
-            while (fillDate < currDate) {
+            while (fillDate <= currDate) {
               const fillKey = formatKey(fillDate.getFullYear(), fillDate.getMonth(), fillDate.getDate());
               if (!appData[fillKey]) {
                 appData[fillKey] = { count: 0, period: true, flow: tempFlow || 'Medio', tags: [], symptoms: [], notes: '' };
