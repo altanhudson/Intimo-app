@@ -258,23 +258,37 @@
 
   <!-- Estadísticas Completas -->
   <section class="bg-slate-800 border border-slate-700 rounded-2xl p-4 space-y-4">
-    <div class="flex justify-between items-center">
+    <div class="flex flex-wrap justify-between items-center gap-2">
       <h3 class="font-bold text-base">📊 Estadísticas y Métricas</h3>
-      <span id="statRatingAvg" class="text-xs bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-semibold">⭐ -</span>
+      <div class="flex items-center gap-1.5">
+        <div class="flex bg-slate-900 p-0.5 rounded-lg border border-slate-700 text-[11px]">
+          <button type="button" onclick="setStatsRange('week')" id="btnStatsWeek" class="px-2 py-1 rounded-md text-slate-400 transition">Semana</button>
+          <button type="button" onclick="setStatsRange('month')" id="btnStatsMonth" class="px-2 py-1 rounded-md bg-rose-600 text-white font-semibold transition">Mes</button>
+          <button type="button" onclick="setStatsRange('all')" id="btnStatsAll" class="px-2 py-1 rounded-md text-slate-400 transition">Histórico</button>
+        </div>
+        <span id="statRatingAvg" class="text-xs bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-semibold">⭐ -</span>
+      </div>
+    </div>
+
+    <!-- Navegación del período seleccionado (Semana o Mes) -->
+    <div id="statsPeriodNav" class="flex justify-between items-center bg-slate-900/60 px-3 py-1.5 rounded-xl border border-slate-700/60 text-xs">
+      <button type="button" onclick="shiftStatsPeriod(-1)" class="px-2 py-0.5 hover:bg-slate-700 rounded text-slate-300">◀</button>
+      <span id="statsPeriodLabel" class="font-semibold text-slate-200 capitalize"></span>
+      <button type="button" onclick="shiftStatsPeriod(1)" class="px-2 py-0.5 hover:bg-slate-700 rounded text-slate-300">▶</button>
     </div>
 
     <div class="grid grid-cols-4 gap-2 text-center">
       <div class="bg-slate-900/70 p-2 rounded-xl">
         <p id="statTotalTimes" class="text-lg font-bold text-rose-500">0</p>
-        <p class="text-[10px] text-slate-400">Veces (Mes)</p>
+        <p id="lblTotalTimes" class="text-[10px] text-slate-400">Veces (Mes)</p>
       </div>
       <div class="bg-slate-900/70 p-2 rounded-xl">
         <p id="statActiveDays" class="text-lg font-bold text-purple-400">0</p>
-        <p class="text-[10px] text-slate-400">Días (Mes)</p>
+        <p id="lblActiveDays" class="text-[10px] text-slate-400">Días (Mes)</p>
       </div>
       <div class="bg-slate-900/70 p-2 rounded-xl">
         <p id="statYearTotal" class="text-lg font-bold text-emerald-400">0</p>
-        <p class="text-[10px] text-slate-400">Total Año</p>
+        <p id="lblYearTotal" class="text-[10px] text-slate-400">Total Año</p>
       </div>
       <div class="bg-slate-900/70 p-2 rounded-xl">
         <p id="statFavDay" class="text-sm font-bold text-sky-400 mt-1">-</p>
@@ -294,7 +308,7 @@
     </div>
 
     <div>
-      <p class="text-xs text-slate-400 mb-2 font-medium">🔥 Ranking de Formas / Prácticas (A partir de esta app):</p>
+      <p id="lblTopTags" class="text-xs text-slate-400 mb-2 font-medium">🔥 Ranking de Formas / Prácticas (Mes):</p>
       <div id="topTagsStats" class="space-y-1.5 text-xs"></div>
     </div>
   </section>
@@ -321,6 +335,8 @@
   let appConfig = JSON.parse(localStorage.getItem('intimo_app_config')) || DEFAULT_CONFIG;
 
   let currentDate = new Date();
+  let statsRangeMode = localStorage.getItem('intimo_stats_mode') || 'month';
+  let statsRefDate = new Date();
   let selectedDateKey = null;
   let tempCount = 0;
   let tempFlow = "";
@@ -745,13 +761,97 @@
 
   function changeMonth(delta) {
     currentDate.setMonth(currentDate.getMonth() + delta);
+    if (statsRangeMode === 'month') {
+      statsRefDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+    }
     renderCalendar();
   }
 
+  function setStatsRange(mode) {
+    statsRangeMode = mode;
+    localStorage.setItem('intimo_stats_mode', mode);
+    if (mode === 'week') {
+      statsRefDate = new Date();
+    } else if (mode === 'month') {
+      statsRefDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+    }
+    renderStats(currentDate.getFullYear(), currentDate.getMonth());
+  }
+
+  function shiftStatsPeriod(delta) {
+    if (statsRangeMode === 'week') {
+      statsRefDate.setDate(statsRefDate.getDate() + (delta * 7));
+    } else if (statsRangeMode === 'month') {
+      statsRefDate.setMonth(statsRefDate.getMonth() + delta);
+    }
+    renderStats(currentDate.getFullYear(), currentDate.getMonth());
+  }
+
+  function getWeekBounds(dateObj) {
+    const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate(), 12, 0, 0);
+    const day = d.getDay(); // 0 = Domingo, 1 = Lunes...
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    const start = new Date(d);
+    start.setDate(d.getDate() + diffToMonday);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    return {
+      startKey: formatKey(start.getFullYear(), start.getMonth(), start.getDate()),
+      endKey: formatKey(end.getFullYear(), end.getMonth(), end.getDate()),
+      start,
+      end
+    };
+  }
+
   function renderStats(year, month) {
-    const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
-    const yearPrefix = `${year}-`;
-    let monthTimes = 0, monthDays = 0, yearTimes = 0;
+    // Actualizar estilos de botones Semana / Mes / Histórico
+    ['week', 'month', 'all'].forEach(m => {
+      const btn = document.getElementById('btnStats' + m.charAt(0).toUpperCase() + m.slice(1));
+      if (btn) {
+        if (statsRangeMode === m) {
+          btn.className = 'px-2 py-1 rounded-md bg-rose-600 text-white font-semibold transition';
+        } else {
+          btn.className = 'px-2 py-1 rounded-md text-slate-400 hover:text-white transition';
+        }
+      }
+    });
+
+    const navDiv = document.getElementById('statsPeriodNav');
+    const periodLabel = document.getElementById('statsPeriodLabel');
+    let rangeFilter = null;
+    let periodShortTitle = '';
+
+    if (statsRangeMode === 'week') {
+      navDiv.classList.remove('hidden');
+      const { startKey, endKey, start, end } = getWeekBounds(statsRefDate);
+      const startStr = start.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+      const endStr = end.toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
+      periodLabel.textContent = `Semana: ${startStr} – ${endStr}`;
+      periodShortTitle = 'Semana';
+      rangeFilter = (k) => k >= startKey && k <= endKey;
+    } else if (statsRangeMode === 'month') {
+      navDiv.classList.remove('hidden');
+      const sYear = statsRefDate.getFullYear();
+      const sMonth = statsRefDate.getMonth();
+      const monthPrefix = `${sYear}-${String(sMonth + 1).padStart(2, '0')}`;
+      periodLabel.textContent = new Date(sYear, sMonth, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+      periodShortTitle = 'Mes';
+      rangeFilter = (k) => k.startsWith(monthPrefix);
+    } else {
+      navDiv.classList.add('hidden');
+      periodShortTitle = 'Histórico';
+      rangeFilter = () => true;
+    }
+
+    document.getElementById('lblTotalTimes').textContent = `Veces (${periodShortTitle})`;
+    document.getElementById('lblActiveDays').textContent = `Días (${periodShortTitle})`;
+    document.getElementById('lblTopTags').textContent = `🔥 Ranking de Formas / Prácticas (${periodShortTitle}):`;
+
+    const refYear = statsRangeMode === 'all' ? year : statsRefDate.getFullYear();
+    const yearPrefix = `${refYear}-`;
+    document.getElementById('lblYearTotal').textContent = `Año ${refYear}`;
+
+    let periodTimes = 0, periodDays = 0, yearTimes = 0;
     const tagCounts = {}, placeCounts = {}, weekdayCounts = [0,0,0,0,0,0,0];
     const initCounts = { p1: 0, p2: 0, ambos: 0 };
     let ratingSum = 0, ratingTotal = 0;
@@ -760,34 +860,37 @@
     Object.entries(appData).forEach(([key, val]) => {
       if (val.count > 0) {
         activeDates.push(key);
-        if (key.startsWith(monthPrefix)) {
-          monthTimes += val.count;
-          monthDays += 1;
-        }
         if (key.startsWith(yearPrefix)) {
           yearTimes += val.count;
         }
-        const d = new Date(key + "T12:00:00");
-        weekdayCounts[d.getDay()] += val.count;
-
-        if (val.initiator && initCounts[val.initiator] !== undefined) {
-          initCounts[val.initiator]++;
-        }
-        if (val.place) {
-          placeCounts[val.place] = (placeCounts[val.place] || 0) + 1;
-        }
-        if (val.rating > 0) {
-          ratingSum += val.rating;
-          ratingTotal++;
-        }
       }
-      if (val.tags && key >= "2026-03-01") {
-        val.tags.forEach(t => { tagCounts[t] = (tagCounts[t] || 0) + 1; });
+
+      if (rangeFilter(key)) {
+        if (val.count > 0) {
+          periodTimes += val.count;
+          periodDays += 1;
+          const d = new Date(key + "T12:00:00");
+          weekdayCounts[d.getDay()] += val.count;
+
+          if (val.initiator && initCounts[val.initiator] !== undefined) {
+            initCounts[val.initiator]++;
+          }
+          if (val.place) {
+            placeCounts[val.place] = (placeCounts[val.place] || 0) + 1;
+          }
+          if (val.rating > 0) {
+            ratingSum += val.rating;
+            ratingTotal++;
+          }
+        }
+        if (val.tags && val.tags.length > 0) {
+          val.tags.forEach(t => { tagCounts[t] = (tagCounts[t] || 0) + 1; });
+        }
       }
     });
 
-    document.getElementById('statTotalTimes').textContent = monthTimes;
-    document.getElementById('statActiveDays').textContent = monthDays;
+    document.getElementById('statTotalTimes').textContent = periodTimes;
+    document.getElementById('statActiveDays').textContent = periodDays;
     document.getElementById('statYearTotal').textContent = yearTimes;
     document.getElementById('statRatingAvg').textContent = ratingTotal > 0 ? `⭐ ${(ratingSum / ratingTotal).toFixed(1)}` : '⭐ -';
 
@@ -822,7 +925,7 @@
     const totalInit = initCounts.p1 + initCounts.p2 + initCounts.ambos;
     const initDiv = document.getElementById('initiatorStats');
     if (totalInit === 0) {
-      initDiv.innerHTML = '<p class="text-slate-500">Sin datos aún</p>';
+      initDiv.innerHTML = '<p class="text-slate-500">Sin datos en este período</p>';
     } else {
       initDiv.innerHTML = `
         <div class="flex justify-between"><span>${appConfig.name1}:</span><span class="font-bold text-rose-400">${initCounts.p1}</span></div>
@@ -834,7 +937,7 @@
     const placesDiv = document.getElementById('placesStats');
     const sortedPlaces = Object.entries(placeCounts).sort((a,b) => b[1] - a[1]).slice(0, 3);
     if (sortedPlaces.length === 0) {
-      placesDiv.innerHTML = '<p class="text-slate-500">Sin datos aún</p>';
+      placesDiv.innerHTML = '<p class="text-slate-500">Sin datos en este período</p>';
     } else {
       placesDiv.innerHTML = sortedPlaces.map(([p, c]) => `<div class="flex justify-between"><span>${p}</span><span class="text-slate-400">${c}</span></div>`).join('');
     }
@@ -843,7 +946,7 @@
     topContainer.innerHTML = '';
     const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
     if (sortedTags.length === 0) {
-      topContainer.innerHTML = '<p class="text-slate-500">Todavía no hay detalles registrados en la nueva app.</p>';
+      topContainer.innerHTML = '<p class="text-slate-500">Sin prácticas registradas en este período.</p>';
       return;
     }
 
